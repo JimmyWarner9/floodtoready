@@ -4,7 +4,7 @@ A responsive Malaysian flood-preparedness web application with official state-le
 
 ## Run
 
-Use Node.js 22 or newer. From this folder:
+Use Node.js 22.x. The root package and both apps require Node.js 22 and exclude Node.js 23 or later. Run these commands from the repository root to serve a production build:
 
 ```text
 npm install
@@ -12,7 +12,11 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:3000/. For development use `npm run dev`.
+Open http://127.0.0.1:3000/ after the server starts.
+
+### Development
+
+After installing dependencies, run `npm run dev` from the repository root instead of `npm start`. This starts both the API and the Vite development server. Open http://127.0.0.1:5173/ for live updates. Vite forwards `/api` requests to port 3000. If Vite selects another port, use the URL it prints.
 
 ## Real information and coverage
 
