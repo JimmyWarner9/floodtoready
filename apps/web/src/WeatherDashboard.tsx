@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from './localization/LanguageProvider';
 export const STATES = ['Johor','Kedah','Kelantan','Melaka','Negeri Sembilan','Pahang','Perak','Perlis','Pulau Pinang','Sabah','Sarawak','Selangor','Terengganu','WP Kuala Lumpur','WP Putrajaya','WP Labuan'];
 interface Forecast { location: { location_id: string; location_name: string }; date: string; summary_forecast: string; summary_when: string; morning_forecast: string; afternoon_forecast: string; night_forecast: string; min_temp: number; max_temp: number }
@@ -15,8 +15,53 @@ export function WeatherDashboard() {
  const { language } = useLanguage(); const ms = language === 'ms';
  const [search, setSearch] = useState(''); const [activeQuery, setActiveQuery] = useState('');
  const [state, setState] = useState('Selangor'); const [data, setData] = useState<Weather | null>(null); const [loading, setLoading] = useState(true); const [failed, setFailed] = useState(false);
- async function load() { setLoading(true); try { const r = await fetch('/api/weather'+(activeQuery ? '?search='+encodeURIComponent(activeQuery) : ''), { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(); const result = await r.json() as Weather; if (!Array.isArray(result.forecasts?.records) || !Array.isArray(result.warnings?.records)) throw new Error(); setData(result); setFailed(false); if(activeQuery && result.forecasts.records.length) setState(result.forecasts.records[0]!.location.location_id); } catch { setData(null); setFailed(true); } finally { setLoading(false); } }
- useEffect(() => { void load(); const timer = window.setInterval(() => { void load(); }, 120000); return () => window.clearInterval(timer); }, [activeQuery]);
+ const generation = useRef(0);
+ async function load() {
+   const request = ++generation.current;
+   setLoading(true);
+   try {
+     const query = activeQuery ? '?search=' + encodeURIComponent(activeQuery) : '';
+     const response = await fetch('/api/weather' + query, { signal: AbortSignal.timeout(12000) });
+     if (!response.ok) throw new Error();
+     const result = await response.json() as Weather;
+     if (request !== generation.current) return;
+     const records = result.forecasts?.records;
+     if (!Array.isArray(records) || !Array.isArray(result.warnings?.records)) throw new Error();
+     setData(result);
+     setFailed(false);
+     const first = records[0];
+     if (activeQuery && first) {
+       setState(previous => records.some(f => f.location.location_id === previous)
+         ? previous : first.location.location_id);
+     }
+   } catch {
+     if (request !== generation.current) return;
+     setData(null);
+     setFailed(true);
+   } finally {
+     if (request === generation.current) setLoading(false);
+   }
+ }
+ useEffect(() => {
+   void load();
+   const timer = window.setInterval(() => { void load(); }, 120000);
+   return () => {
+     generation.current += 1;
+     window.clearInterval(timer);
+   };
+ }, [activeQuery]);
+ function searchLocations(query: string) {
+   if (query === activeQuery) {
+     void load();
+     return;
+   }
+   generation.current += 1;
+   setData(null);
+   setFailed(false);
+   setLoading(true);
+   if (!query) setState('Selangor');
+   setActiveQuery(query);
+ }
  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
  const locations = activeQuery ? [...new Map((data?.forecasts.records ?? []).map(f => [f.location.location_id, { value: f.location.location_id, label: f.location.location_name+' · '+({St:ms?'Negeri':'State',Ds:ms?'Daerah':'District',Tn:ms?'Bandar':'Town',Rc:ms?'Rekreasi':'Recreation',Dv:ms?'Bahagian':'Division'}[f.location.location_id.slice(0,2)] ?? (ms?'Lokasi':'Location')) }])).values()] : STATES.map(s => ({ value: s, label: s }));
  const forecasts = data?.forecasts.records.filter(f => (activeQuery ? f.location.location_id === state : f.location.location_name === state) && f.date >= today).sort((a,b) => a.date.localeCompare(b.date)) ?? [];
@@ -27,7 +72,7 @@ export function WeatherDashboard() {
 <optgroup label={ms ? 'Semenanjung · negeri dan wilayah lain' : 'Peninsular Malaysia · other states and territories'}>{['Perlis','Kedah','Pulau Pinang','Perak','Selangor','Negeri Sembilan','Melaka','Johor','WP Kuala Lumpur','WP Putrajaya'].map(s=><option key={s} value={s}>{s}</option>)}</optgroup>
 <optgroup label={ms ? 'Malaysia Timur' : 'East Malaysia'}>{['Sabah','Sarawak','WP Labuan'].map(s=><option key={s} value={s}>{s}</option>)}</optgroup>
 </>}</select><button type="button" onClick={() => { void load(); }} disabled={loading}>{ms ? 'Muat semula' : 'Refresh'}</button></div></div>
- <form className="forecast-search official-search" onSubmit={e=>{e.preventDefault();setData(null);setActiveQuery(search.trim());}}><label htmlFor="official-location-search">{ms?'Cari ramalan rasmi bandar / daerah':'Search official town / district forecasts'}</label><div><input id="official-location-search" value={search} onChange={e=>setSearch(e.target.value)} minLength={2} maxLength={80} required placeholder="Kuantan, Langkawi, Kuching…"/><button disabled={loading}>{ms?'Cari':'Search'}</button><button type="button" onClick={()=>{setSearch('');setActiveQuery('');setState('Selangor');}}>{ms?'Semua negeri':'All states'}</button></div></form>
+ <form className="forecast-search official-search" onSubmit={e=>{e.preventDefault();searchLocations(search.trim());}}><label htmlFor="official-location-search">{ms?'Cari ramalan rasmi bandar / daerah':'Search official town / district forecasts'}</label><div><input id="official-location-search" value={search} onChange={e=>setSearch(e.target.value)} minLength={2} maxLength={80} required placeholder="Kuantan, Langkawi, Kuching…"/><button disabled={loading}>{ms?'Cari':'Search'}</button><button type="button" onClick={()=>{setSearch('');setState('Selangor');searchLocations('');}}>{ms?'Semua negeri':'All states'}</button></div></form>
  {activeQuery && <p className="source-caption">{ms?'Padanan lokasi rasmi untuk':'Official location matches for'} “{activeQuery}”. {ms?'Pilih padanan di atas. Nama lokasi mengikut API METMalaysia.':'Choose a match above. Location names follow the METMalaysia API.'}</p>}
  {data?.limited && <p role="status">{ms?'Hasil carian terhad. Gunakan nama tempat yang lebih khusus.':'Search results are limited. Use a more specific place name.'}</p>}
  <p className="feed-status" role="status">{loading ? (ms ? 'Mendapatkan data rasmi…' : 'Fetching official data…') : data?.forecasts.available ? `${ms ? 'Diperoleh' : 'Retrieved'} ${new Date(data.forecasts.fetchedAt ?? '').toLocaleString(ms ? 'ms-MY' : 'en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} MYT · data.gov.my · CC BY 4.0` : (ms ? 'Data rasmi tidak tersedia. Cuba lagi atau semak portal rasmi.' : 'Official data unavailable. Retry or check the official portals.')}</p>
