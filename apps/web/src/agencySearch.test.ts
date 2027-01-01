@@ -38,6 +38,21 @@ describe("normalizeAgencySearchText", () => {
 });
 
 describe("searchAgencyRecords", () => {
+  it("preserves exact ranking for names pasted with invisible line breaks", () => {
+    const exact = agency({
+      recordId: "agency.exact-paste",
+      agencyName: "District Office",
+    });
+    const prefix = agency({
+      recordId: "agency.prefix-paste",
+      agencyName: "District Office East",
+    });
+
+    expect(
+      searchAgencyRecords([prefix, exact], "en", "Dis\u00adtrict\u200bOffice"),
+    ).toEqual([exact, prefix]);
+  });
+
   it.each([
     ["agency name", { agencyName: "Target Agency" }],
     ["role", { role: "Target Agency" }],

@@ -23,6 +23,8 @@ export function normalizeAgencySearchText(value: string): string {
   return value
     .normalize("NFKC")
     .toLowerCase()
+    .replace(/\u00ad/gu, "")
+    .replace(/\u200b/gu, " ")
     .replace(/[\p{P}\p{S}]+/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();
